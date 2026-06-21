@@ -1,0 +1,350 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum UserRole {
+  SUPERADMIN
+  ADMINISTRATOR
+  PRESIDENT
+  OWNER
+  PROVIDER
+}
+
+enum CommunityStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum OwnerType {
+  OWNER
+  TENANT
+  PRESIDENT
+  BOARD_MEMBER
+}
+
+enum OwnerStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum PreferredLanguage {
+  ES
+  EN
+  DE
+  FR
+  IT
+}
+
+enum IncidentStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum IncidentPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum IncidentCategory {
+  WATER
+  ELECTRICITY
+  ELEVATOR
+  CLEANING
+  GARDENS
+  POOL
+  GARAGE
+  SECURITY
+  NOISE
+  PESTS
+  OTHER
+}
+
+enum IncidentUrgency {
+  LOW
+  MEDIUM
+  HIGH
+  EMERGENCY
+}
+
+enum IncidentWorkflowStatus {
+  NEW
+  UNDER_REVIEW
+  ASSIGNED
+  IN_PROGRESS
+  PENDING_PROVIDER
+  RESOLVED
+  CLOSED
+  REJECTED
+}
+
+enum ReservationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum MessageChannel {
+  EMAIL
+  SMS
+  WHATSAPP
+  SYSTEM
+}
+
+model User {
+  id              String         @id @default(cuid())
+  name            String
+  email           String         @unique
+  passwordHash    String
+  phone           String?
+  dniNie          String?
+  whatsappPhone   String?
+  preferredLanguage PreferredLanguage @default(ES)
+  ownerType       OwnerType?
+  ownerStatus     OwnerStatus     @default(ACTIVE)
+  allowsWhatsapp  Boolean         @default(true)
+  internalNotes   String?         @db.Text
+  portal          String?
+  unitFloor       String?
+  unitDoor        String?
+  role            UserRole       @default(OWNER)
+  communityId     String?
+  propertyUnitId  String?
+  providerId      String?
+  community       Community?     @relation(fields: [communityId], references: [id], onDelete: SetNull)
+  propertyUnit    PropertyUnit?  @relation(fields: [propertyUnitId], references: [id], onDelete: SetNull)
+  provider        Provider?      @relation(fields: [providerId], references: [id], onDelete: SetNull)
+  reportedIncidents Incident[]   @relation("IncidentReporter")
+  assignedIncidents Incident[]   @relation("IncidentAssignee")
+  documents       Document[]
+  notices         Notice[]
+  reservations    Reservation[]
+  messageLogs     MessageLog[]
+  incidentHistories IncidentHistory[]
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@index([communityId])
+  @@index([propertyUnitId])
+  @@index([providerId])
+}
+
+model Community {
+  id                 String          @id @default(cuid())
+  name               String
+  slug               String          @unique
+  address            String
+  city               String
+  municipality       String?
+  province           String
+  island             String          @default("Gran Canaria")
+  postalCode         String
+  country            String          @default("Espana")
+  housingUnits       Int             @default(0)
+  commercialUnits    Int             @default(0)
+  administratorName  String?
+  administratorPhone String?
+  administratorEmail String?
+  activeLanguages    String[]        @default(["es"])
+  status             CommunityStatus @default(ACTIVE)
+  users              User[]
+  propertyUnits      PropertyUnit[]
+  incidents          Incident[]
+  documents          Document[]
+  notices            Notice[]
+  reservations       Reservation[]
+  providers          Provider[]
+  messageLogs     MessageLog[]
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  @@index([island])
+  @@index([status])
+}
+
+model PropertyUnit {
+  id          String        @id @default(cuid())
+  label       String
+  portal      String?
+  unitType    String       @default("Vivienda")
+  floor       String?
+  door        String?
+  coefficient Decimal?      @db.Decimal(8, 4)
+  communityId String
+  community   Community     @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  owners      User[]
+  incidents   Incident[]
+  reservations Reservation[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@unique([communityId, label])
+  @@index([communityId])
+}
+
+model Incident {
+  id             String                 @id @default(cuid())
+  ticketNumber   String?                @unique
+  title          String
+  description    String                 @db.Text
+  category       IncidentCategory       @default(OTHER)
+  urgency        IncidentUrgency        @default(MEDIUM)
+  workflowStatus IncidentWorkflowStatus @default(NEW)
+  status         IncidentStatus         @default(OPEN)
+  priority       IncidentPriority       @default(MEDIUM)
+  estimatedCost  Decimal?               @db.Decimal(10, 2)
+  internalNotes  String?                @db.Text
+  communityId    String
+  propertyUnitId String?
+  reporterId     String
+  assigneeId     String?
+  providerId     String?
+  community      Community              @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  propertyUnit   PropertyUnit?          @relation(fields: [propertyUnitId], references: [id], onDelete: SetNull)
+  reporter       User                   @relation("IncidentReporter", fields: [reporterId], references: [id], onDelete: Restrict)
+  assignee       User?                  @relation("IncidentAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  provider       Provider?              @relation(fields: [providerId], references: [id], onDelete: SetNull)
+  photos         IncidentPhoto[]
+  histories      IncidentHistory[]
+  messageLogs     MessageLog[]
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+  resolvedAt     DateTime?
+
+  @@index([communityId])
+  @@index([propertyUnitId])
+  @@index([reporterId])
+  @@index([providerId])
+  @@index([status])
+  @@index([workflowStatus])
+  @@index([category])
+  @@index([urgency])
+}
+
+model IncidentHistory {
+  id             String                  @id @default(cuid())
+  incidentId     String
+  userId         String?
+  previousStatus IncidentWorkflowStatus?
+  newStatus      IncidentWorkflowStatus
+  comment        String?                 @db.Text
+  incident       Incident                @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  user           User?                   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt      DateTime                @default(now())
+
+  @@index([incidentId])
+  @@index([userId])
+}
+
+model IncidentPhoto {
+  id         String   @id @default(cuid())
+  incidentId String
+  url        String
+  storagePath String?
+  altText    String?
+  incident   Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@index([incidentId])
+}
+
+model Document {
+  id          String    @id @default(cuid())
+  title       String
+  description String?
+  fileUrl     String
+  category    String
+  communityId String
+  uploadedById String?
+  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  uploadedBy  User?     @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([communityId])
+  @@index([uploadedById])
+}
+
+model Notice {
+  id          String    @id @default(cuid())
+  title       String
+  body        String    @db.Text
+  publishedAt DateTime?
+  communityId String
+  authorId    String?
+  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  author      User?     @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([communityId])
+  @@index([authorId])
+}
+
+model Reservation {
+  id             String            @id @default(cuid())
+  title          String
+  sharedSpace    String
+  startsAt       DateTime
+  endsAt         DateTime
+  status         ReservationStatus @default(PENDING)
+  communityId    String
+  propertyUnitId String?
+  requestedById  String
+  community      Community         @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  propertyUnit   PropertyUnit?     @relation(fields: [propertyUnitId], references: [id], onDelete: SetNull)
+  requestedBy    User              @relation(fields: [requestedById], references: [id], onDelete: Restrict)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@index([communityId])
+  @@index([propertyUnitId])
+  @@index([requestedById])
+}
+
+model Provider {
+  id          String       @id @default(cuid())
+  name        String
+  serviceType String
+  email       String?
+  phone       String?
+  communityId String
+  community   Community    @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  users       User[]
+  incidents   Incident[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([communityId])
+}
+
+model MessageLog {
+  id          String         @id @default(cuid())
+  channel     MessageChannel
+  recipient   String
+  subject     String?
+  body        String         @db.Text
+  sentAt      DateTime?
+  communityId String
+  userId      String?
+  incidentId  String?
+  community   Community      @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  user        User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  incident    Incident?      @relation(fields: [incidentId], references: [id], onDelete: SetNull)
+  createdAt   DateTime       @default(now())
+
+  @@index([communityId])
+  @@index([userId])
+  @@index([incidentId])
+}
+

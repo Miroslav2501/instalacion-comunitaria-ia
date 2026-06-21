@@ -1,0 +1,2 @@
+"use client";
+export function DeletePhotoButton({ action }: { action: (formData: FormData) => Promise<void> }) { return <form action={action} onSubmit={(e)=>{ if(!confirm("Eliminar foto?")) e.preventDefault(); }}><button className="rounded-md border border-red-200 px-3 py-1 text-xs font-semibold text-red-700">Eliminar foto</button></form>; }
